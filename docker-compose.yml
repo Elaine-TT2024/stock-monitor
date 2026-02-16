@@ -1,0 +1,10 @@
+version: '3.8'
+
+services:
+  stock-monitor:
+    build: .
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./stocks.db:/app/stocks.db
+    restart: unless-stopped

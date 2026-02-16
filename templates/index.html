@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>自选股监控提醒</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .price-up { color: #ef4444; }
+        .price-down { color: #22c55e; }
+        .card-shadow {
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+        }
+        .stock-price {
+            font-family: 'Roboto Mono', monospace;
+            font-weight: 600;
+        }
+        .fade-enter-active, .fade-leave-active {
+            transition: opacity 0.3s;
+        }
+        .fade-enter-from, .fade-leave-to {
+            opacity: 0;
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="pb-20">
+        <!-- 顶部导航 -->
+        <nav class="bg-white/90 backdrop-blur-sm shadow-lg sticky top-0 z-50">
+            <div class="max-w-3xl mx-auto px-4 py-4 flex justify-between items-center">
+                <h1 class="text-xl font-bold text-gray-800">📈 自选股监控提醒</h1>
+                <button @click="showSettings = true" class="p-2 rounded-full hover:bg-gray-100 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                </button>
+            </div>
+        </nav>
+
+        <!-- 主内容区 -->
+        <div class="max-w-3xl mx-auto px-4 py-6">
+            <!-- 状态提示 -->
+            <div v-if="!settings.sendkey" class="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-lg mb-6">
+                <div class="flex items-center">
+                    <span class="text-yellow-600">⚠️ 请先配置微信推送服务，否则无法收到提醒</span>
+                    <button @click="showSettings = true" class="ml-auto bg-yellow-500 text-white px-3 py-1 rounded text-sm hover:bg-yellow-600">
+                        去配置
+                    </button>
+                </div>
+            </div>
+
+            <!-- 股票列表 -->
+            <div v-if="stocks.length === 0" class="text-center py-16">
+                <div class="text-6xl mb-4">📊</div>
+                <h2 class="text-xl text-white font-medium mb-2">还没有自选股</h2>
+                <p class="text-white/70 mb-6">点击下方 + 按钮添加股票开始监控</p>
+            </div>
+
+            <!-- 股票卡片 -->
+            <div v-for="stock in stocks" :key="stock.id" class="bg-white rounded-2xl card-shadow p-5 mb-4 transition hover:scale-[1.01]">
+                <div class="flex justify-between items-start mb-3">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-800">{{ stock.name }}</h3>
+                        <p class="text-sm text-gray-500">{{ stock.code }}</p>
+                    </div>
+                    <div class="text-right">
+                        <div class="stock-price text-2xl" :class="stock.change_percent >= 0 ? 'price-up' : 'price-down'">
+                            ¥{{ stock.current_price || '--' }}
+                        </div>
+                        <div class="text-sm" :class="stock.change_percent >= 0 ? 'price-up' : 'price-down'">
+                            {{ stock.change_percent >= 0 ? '↑' : '↓' }}{{ stock.change_percent || 0 }}%
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 监控条件 -->
+                <div class="bg-gray-50 rounded-xl p-3 mb-3">
+                    <div class="flex text-sm">
+                        <div class="flex-1">
+                            <span class="text-gray-500">高价提醒:</span>
+                            <span class="font-medium text-gray-700 ml-1">{{ stock.target_high ? '¥' + stock.target_high : '未设置' }}</span>
+                        </div>
+                        <div class="flex-1">
+                            <span class="text-gray-500">低价提醒:</span>
+                            <span class="font-medium text-gray-700 ml-1">{{ stock.target_low ? '¥' + stock.target_low : '未设置' }}</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 操作按钮 -->
+                <div class="flex gap-2">
+                    <button @click="editStock(stock)" class="flex-1 bg-blue-500 text-white py-2 rounded-lg hover:bg-blue-600 transition text-sm">
+                        ✏️ 编辑条件
+                    </button>
+                    <button @click="toggleActive(stock)" class="px-4 rounded-lg transition text-sm" 
+                        :class="stock.is_active ? 'bg-gray-100 text-gray-600 hover:bg-gray-200' : 'bg-green-100 text-green-600 hover:bg-green-200'">
+                        {{ stock.is_active ? '⏸️ 暂停' : '▶️ 启用' }}
+                    </button>
+                    <button @click="deleteStock(stock.id)" class="px-4 bg-red-50 text-red-500 rounded-lg hover:bg-red-100 transition text-sm">
+                        🗑️
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 添加按钮 -->
+        <button @click="showAddModal = true" class="fixed bottom-6 right-6 w-16 h-16 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full shadow-2xl flex items-center justify-center text-3xl text-white hover:scale-110 transition transform">
+            +
+        </button>
+
+        <!-- 添加股票弹窗 -->
+        <div v-if="showAddModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" @click.self="showAddModal = false">
+            <div class="bg-white rounded-2xl w-full max-w-md p-6">
+                <h2 class="text-xl font-bold text-gray-800 mb-4">➕ 添加自选股</h2>
+                
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">股票代码</label>
+                        <input v-model="newStock.code" type="text" placeholder="如: 600519 或 000001" 
+                            class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        <p class="text-xs text-gray-500 mt-1">支持6位代码，自动识别沪深市场</p>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">高价提醒 (可选)</label>
+                        <input v-model="newStock.target_high" type="number" step="0.01" placeholder="达到此价格时提醒"
+                            class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">低价提醒 (可选)</label>
+                        <input v-model="newStock.target_low" type="number" step="0.01" placeholder="跌破此价格时提醒"
+                            class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                </div>
+                
+                <div class="flex gap-3 mt-6">
+                    <button @click="showAddModal = false" class="flex-1 py-3 border border-gray-300 rounded-xl text-gray-600 hover:bg-gray-50">
+                        取消
+                    </button>
+                    <button @click="addStock" class="flex-1 py-3 bg-gradient-to-r from-blue-500 to-purple-600 text-white rounded-xl hover:opacity-90">
+                        添加
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 编辑股票弹窗 -->
+        <div v-if="editingStock" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" @click.self="editingStock = null">
+            <div class="bg-white rounded-2xl w-full max-w-md p-6">
+                <h2 class="text-xl font-bold text-gray-800 mb-4">✏️ 编辑监控条件</h2>
+                <p class="text-gray-500 mb-4">{{ editingStock.name }} ({{ editingStock.code }})</p>
+                
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">高价提醒</label>
+                        <input v-model="editingStock.target_high" type="number" step="0.01" placeholder="达到此价格时提醒"
+                            class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">低价提醒</label>
+                        <input v-model="editingStock.target_low" type="number" step="0.01" placeholder="跌破此价格时提醒"
+                            class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                </div>
+                
+                <div class="flex gap-3 mt-6">
+                    <button @click="editingStock = null" class="flex-1 py-3 border border-gray-300 rounded-xl text-gray-600 hover:bg-gray-50">
+                        取消
+                    </button>
+                    <button @click="saveEdit" class="flex-1 py-3 bg-gradient-to-r from-blue-500 to-purple-600 text-white rounded-xl hover:opacity-90">
+                        保存
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 设置弹窗 -->
+        <div v-if="showSettings" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" @click.self="showSettings = false">
+            <div class="bg-white rounded-2xl w-full max-w-md p-6">
+                <h2 class="text-xl font-bold text-gray-800 mb-4">⚙️ 推送设置</h2>
+                
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Server酱 SendKey</label>
+                        <input v-model="settings.sendkey" type="text" placeholder="输入你的SendKey"
+                            class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        <p class="text-xs text-gray-500 mt-1">
+                            免费微信推送，先去 
+                            <a href="https://sct.ftqq.com" target="_blank" class="text-blue-500 underline">sct.ftqq.com</a> 
+                            注册获取
+                        </p>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">监控间隔 (秒)</label>
+                        <input v-model.number="settings.interval" type="number" min="10" max="300"
+                            class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        <p class="text-xs text-gray-500 mt-1">建议30-60秒，太频繁可能影响性能</p>
+                    </div>
+                </div>
+                
+                <div class="flex gap-3 mt-6">
+                    <button @click="testNotification" :disabled="!settings.sendkey || testing"
+                        class="flex-1 py-3 border border-gray-300 rounded-xl text-gray-600 hover:bg-gray-50 disabled:opacity-50">
+                        {{ testing ? '发送中...' : '🧪 测试推送' }}
+                    </button>
+                    <button @click="saveSettings" class="flex-1 py-3 bg-gradient-to-r from-blue-500 to-purple-600 text-white rounded-xl hover:opacity-90">
+                        保存设置
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 提示消息 -->
+        <transition name="fade">
+            <div v-if="toast.show" class="fixed top-20 left-1/2 transform -translate-x-1/2 bg-gray-800 text-white px-6 py-3 rounded-xl shadow-lg z-50">
+                {{ toast.message }}
+            </div>
+        </transition>
+    </div>
+
+    <script>
+        const { createApp, ref, onMounted, onUnmounted } = Vue;
+
+        createApp({
+            setup() {
+                const stocks = ref([]);
+                const showAddModal = ref(false);
+                const showSettings = ref(false);
+                const editingStock = ref(null);
+                const testing = ref(false);
+                
+                const newStock = ref({
+                    code: '',
+                    target_high: null,
+                    target_low: null
+                });
+                
+                const settings = ref({
+                    sendkey: '',
+                    interval: 30
+                });
+                
+                const toast = ref({
+                    show: false,
+                    message: ''
+                });
+                
+                let refreshInterval = null;
+                
+                // 显示提示
+                const showToast = (message) => {
+                    toast.value = { show: true, message };
+                    setTimeout(() => {
+                        toast.value.show = false;
+                    }, 3000);
+                };
+                
+                // 获取股票列表
+                const fetchStocks = async () => {
+                    try {
+                        const res = await fetch('/api/stocks');
+                        stocks.value = await res.json();
+                    } catch (e) {
+                        console.error('获取股票失败:', e);
+                    }
+                };
+                
+                // 获取设置
+                const fetchSettings = async () => {
+                    try {
+                        const res = await fetch('/api/settings');
+                        const data = await res.json();
+                        settings.value = {
+                            sendkey: data.sendkey || '',
+                            interval: data.interval || 30
+                        };
+                    } catch (e) {
+                        console.error('获取设置失败:', e);
+                    }
+                };
+                
+                // 添加股票
+                const addStock = async () => {
+                    if (!newStock.value.code) {
+                        showToast('请输入股票代码');
+                        return;
+                    }
+                    
+                    try {
+                        const res = await fetch('/api/stocks', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(newStock.value)
+                        });
+                        
+                        const data = await res.json();
+                        if (res.ok) {
+                            showToast('添加成功');
+                            showAddModal.value = false;
+                            newStock.value = { code: '', target_high: null, target_low: null };
+                            fetchStocks();
+                        } else {
+                            showToast(data.error || '添加失败');
+                        }
+                    } catch (e) {
+                        showToast('添加失败: ' + e.message);
+                    }
+                };
+                
+                // 编辑股票
+                const editStock = (stock) => {
+                    editingStock.value = { ...stock };
+                };
+                
+                // 保存编辑
+                const saveEdit = async () => {
+                    try {
+                        const res = await fetch(`/api/stocks/${editingStock.value.id}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                target_high: editingStock.value.target_high,
+                                target_low: editingStock.value.target_low
+                            })
+                        });
+                        
+                        if (res.ok) {
+                            showToast('保存成功');
+                            editingStock.value = null;
+                            fetchStocks();
+                        } else {
+                            showToast('保存失败');
+                        }
+                    } catch (e) {
+                        showToast('保存失败: ' + e.message);
+                    }
+                };
+                
+                // 切换启用状态
+                const toggleActive = async (stock) => {
+                    try {
+                        await fetch(`/api/stocks/${stock.id}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ is_active: !stock.is_active })
+                        });
+                        fetchStocks();
+                    } catch (e) {
+                        showToast('操作失败');
+                    }
+                };
+                
+                // 删除股票
+                const deleteStock = async (id) => {
+                    if (!confirm('确定要删除这只股票吗？')) return;
+                    
+                    try {
+                        const res = await fetch(`/api/stocks/${id}`, { method: 'DELETE' });
+                        if (res.ok) {
+                            showToast('删除成功');
+                            fetchStocks();
+                        } else {
+                            showToast('删除失败');
+                        }
+                    } catch (e) {
+                        showToast('删除失败');
+                    }
+                };
+                
+                // 保存设置
+                const saveSettings = async () => {
+                    try {
+                        const res = await fetch('/api/settings', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(settings.value)
+                        });
+                        
+                        if (res.ok) {
+                            showToast('设置已保存');
+                            showSettings.value = false;
+                        } else {
+                            showToast('保存失败');
+                        }
+                    } catch (e) {
+                        showToast('保存失败: ' + e.message);
+                    }
+                };
+                
+                // 测试推送
+                const testNotification = async () => {
+                    testing.value = true;
+                    try {
+                        const res = await fetch('/api/settings/test', { method: 'POST' });
+                        const data = await res.json();
+                        
+                        if (res.ok) {
+                            showToast('测试消息已发送，请查收微信');
+                        } else {
+                            showToast(data.error || '发送失败');
+                        }
+                    } catch (e) {
+                        showToast('发送失败: ' + e.message);
+                    }
+                    testing.value = false;
+                };
+                
+                // 初始化
+                onMounted(() => {
+                    fetchStocks();
+                    fetchSettings();
+                    
+                    // 每10秒刷新一次股票价格
+                    refreshInterval = setInterval(fetchStocks, 10000);
+                });
+                
+                onUnmounted(() => {
+                    if (refreshInterval) {
+                        clearInterval(refreshInterval);
+                    }
+                });
+                
+                return {
+                    stocks,
+                    showAddModal,
+                    showSettings,
+                    editingStock,
+                    testing,
+                    newStock,
+                    settings,
+                    toast,
+                    addStock,
+                    editStock,
+                    saveEdit,
+                    toggleActive,
+                    deleteStock,
+                    saveSettings,
+                    testNotification
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
